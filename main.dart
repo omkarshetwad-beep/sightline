@@ -3,6 +3,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
+import 'package:gal/gal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -141,10 +142,11 @@ class _CamState extends State<Cam> {
   Future<void> shoot() async {
     try {
       await stop();
-      await c!.takePicture();
+            final photo = await c!.takePicture();
+      await Gal.putImage(photo.path);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo captured (test only)')));
+          const SnackBar(content: Text('Photo captured (Saved to gallery )')));
     } catch (e) {
       setState(() => msg = 'Error: $e');
     }
