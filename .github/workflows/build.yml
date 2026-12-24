@@ -13,11 +13,12 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --project-name sightline app
-      - run: |
+      - run: 
           cp main.dart app/lib/main.dart
           rm -rf app/test
           cd app
           flutter pub add camera
+          flutter pub add gal
           flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
