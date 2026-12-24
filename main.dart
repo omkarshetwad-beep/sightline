@@ -1,8 +1,10 @@
+
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:gal/gal.dart';
 import 'package:gal/gal.dart';
 
 Future<void> main() async {
@@ -22,7 +24,7 @@ class _CamState extends State<Cam> {
   double zoom = 1, maxZoom = 1, wantZoom = 1;
   String msg = 'Point at something, then tap Scan';
   Offset? subject, target;
-  bool ready = false;
+  bool ready = false, busy = false;
   DateTime last = DateTime.now();
 
   @override
@@ -140,15 +142,18 @@ class _CamState extends State<Cam> {
   }
 
   Future<void> shoot() async {
+    if (busy) return;
+    busy = true;
     try {
       await stop();
-            final photo = await c!.takePicture();
-      await Gal.putImage(photo.path);
+      final photo = await c!.takePicture();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo captured (Saved to gallery )')));
+      await Navigator.push(context,
+          MaterialPageRoute(builder: (_) => Editor(photo.path)));
     } catch (e) {
       setState(() => msg = 'Error: $e');
+    } finally {
+      busy = false;
     }
   }
 
@@ -192,6 +197,92 @@ class _CamState extends State<Cam> {
                     ]),
                 const SizedBox(height: 16),
               ]),
+      ),
+    );
+  }
+}
+
+const looks = <String, List<double>>{
+  'Original': [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0],
+  'Mono': [
+    .21, .72, .07, 0, 0, .21, .72, .07, 0, 0, //
+    .21, .72, .07, 0, 0, 0, 0, 0, 1, 0
+  ],
+  'Warm': [
+    1.1, 0, 0, 0, 10, 0, 1, 0, 0, 0, //
+    0, 0, .9, 0, -10, 0, 0, 0, 1, 0
+  ],
+  'Faded': [
+    .85, 0, 0, 0, 30, 0, .85, 0, 0, 30, //
+    0, 0, .85, 0, 30, 0, 0, 0, 1, 0
+  ],
+};
+
+class Editor extends StatefulWidget {
+  const Editor(this.path, {super.key});
+  final String path;
+  @override
+  State<Editor> createState() => _EditorState();
+}
+
+class _EditorState extends State<Editor> {
+  String look = 'Original';
+  bool saving = false;
+
+  Future<void> save() async {
+    setState(() => saving = true);
+    final bar = ScaffoldMessenger.of(context);
+    try {
+      if (look == 'Original') {
+        await Gal.putImage(widget.path);
+      } else {
+        final bytes = await File(widget.path).readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes);
+        final img = (await codec.getNextFrame()).image;
+        final rec = ui.PictureRecorder();
+        Canvas(rec).drawImage(img, Offset.zero,
+            Paint()..colorFilter = ColorFilter.matrix(looks[look]!));
+        final out = await rec.endRecording().toImage(img.width, img.height);
+        final data = await out.toByteData(format: ui.ImageByteFormat.png);
+        await Gal.putImageBytes(data!.buffer.asUint8List());
+      }
+      bar.showSnackBar(const SnackBar(content: Text('Saved to gallery')));
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      bar.showSnackBar(SnackBar(content: Text('Could not save: $e')));
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+              child: ColorFiltered(
+                  colorFilter: ColorFilter.matrix(looks[look]!),
+                  child: Image.file(File(widget.path)))),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            for (final name in looks.keys)
+              ChoiceChip(
+                  label: Text(name),
+                  selected: look == name,
+                  onSelected: (_) => setState(() => look = name)),
+          ]),
+          const SizedBox(height: 12),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Retake')),
+            FilledButton(
+                onPressed: saving ? null : save,
+                child: Text(saving ? 'Saving...' : 'Save')),
+          ]),
+          const SizedBox(height: 16),
+        ]),
       ),
     );
   }
