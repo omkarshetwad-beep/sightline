@@ -13,7 +13,7 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --project-name sightline app
-      - run: 
+      - run: |
           cp main.dart app/lib/main.dart
           rm -rf app/test
           cd app
