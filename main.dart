@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
