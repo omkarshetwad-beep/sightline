@@ -201,20 +201,44 @@ class _CamState extends State<Cam> {
   }
 }
 
-const looks = <String, List<double>>{
-  'Original': [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0],
-  'Mono': [
-    .21, .72, .07, 0, 0, .21, .72, .07, 0, 0, //
-    .21, .72, .07, 0, 0, 0, 0, 0, 1, 0
+// r, g, b multipliers, then r, g, b offsets
+List<double> tone(double r, double g, double b,
+        [double x = 0, double y = 0, double z = 0]) =>
+    [r, 0, 0, 0, x, 0, g, 0, 0, y, 0, 0, b, 0, z, 0, 0, 0, 1, 0];
+
+// same black and white mix on all three channels
+List<double> gray(double k, double off) => [
+      for (var i = 0; i < 3; i++) ...[.21 * k, .72 * k, .07 * k, 0, off],
+      0, 0, 0, 1, 0
+    ];
+
+final looks = <String, List<double>>{
+  'Original': tone(1, 1, 1),
+  'Vivid': [
+    1.32, -.29, -.03, 0, 0, -.08, 1.11, -.03, 0, 0, //
+    -.08, -.29, 1.37, 0, 0, 0, 0, 0, 1, 0
   ],
-  'Warm': [
-    1.1, 0, 0, 0, 10, 0, 1, 0, 0, 0, //
-    0, 0, .9, 0, -10, 0, 0, 0, 1, 0
+  'Warm': tone(1.1, 1, .9, 10, 0, -10),
+  'Cool': tone(.9, 1, 1.15, -5, 0, 12),
+  'Sunset': tone(1.2, 1, .8, 10),
+  'Golden': tone(1.15, 1.05, .75, 8, 4),
+  'Peach': tone(1.08, 1, .92, 18, 8, 8),
+  'Bright': tone(1.05, 1.05, 1.05, 20, 20, 20),
+  'Faded': tone(.85, .85, .85, 30, 30, 30),
+  'Pastel': tone(.82, .84, .82, 38, 38, 42),
+  'Lavender': tone(1.02, .95, 1.05, 12, 5, 20),
+  'Matcha': tone(.92, 1.05, .85, 5, 10, 5),
+  'Teal': tone(.9, 1.02, 1.05, -8, 3, 12),
+  'Cinema': tone(1.15, 1.05, .95, -12, -5, 8),
+  'Moody': tone(.9, .9, .95, -15, -12, -5),
+  'Retro': tone(1.05, .95, .7, 14, 5, 25),
+  'Vintage': tone(.95, .88, .72, 18, 10, 12),
+  'Sepia': [
+    .39, .77, .19, 0, 0, .35, .69, .17, 0, 0, //
+    .27, .53, .13, 0, 0, 0, 0, 0, 1, 0
   ],
-  'Faded': [
-    .85, 0, 0, 0, 30, 0, .85, 0, 0, 30, //
-    0, 0, .85, 0, 30, 0, 0, 0, 1, 0
-  ],
+  'Mono': gray(1, 0),
+  'Noir': gray(1.3, -38),
 };
 
 const frames = ['No frame', 'White', 'Polaroid', 'Film'];
@@ -298,6 +322,11 @@ class _EditorState extends State<Editor> {
     }
   }
 
+  Widget strip(List<Widget> chips) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(spacing: 8, children: chips));
+
   Widget chip(String label, bool on, VoidCallback pick) => ChoiceChip(
       label: Text(label),
       selected: on,
@@ -318,11 +347,11 @@ class _EditorState extends State<Editor> {
                               size: framedSize(img!, frame),
                               painter: Shot(img!, look, frame))))),
           const SizedBox(height: 12),
-          Wrap(spacing: 8, children: [
+          strip([
             for (final name in looks.keys)
               chip(name, look == name, () => look = name),
           ]),
-          Wrap(spacing: 8, children: [
+          strip([
             for (var i = 0; i < frames.length; i++)
               chip(frames[i], frame == i, () => frame = i),
           ]),
