@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -218,6 +217,37 @@ const looks = <String, List<double>>{
   ],
 };
 
+const frames = ['No frame', 'White', 'Polaroid', 'Film'];
+
+Size framedSize(ui.Image img, int frame) {
+  final w = img.width.toDouble(), h = img.height.toDouble(), b = w * .05;
+  if (frame == 1) return Size(w + 2 * b, h + 2 * b);
+  if (frame == 2) return Size(w + 2 * b, h + 6 * b);
+  if (frame == 3) return Size(w + 4 * b, h);
+  return Size(w, h);
+}
+
+void drawShot(Canvas canvas, ui.Image img, String look, int frame) {
+  final size = framedSize(img, frame);
+  final b = img.width * .05;
+  canvas.drawRect(Offset.zero & size,
+      Paint()..color = frame == 3 ? Colors.black : Colors.white);
+  final at = frame == 0
+      ? Offset.zero
+      : frame == 3
+          ? Offset(2 * b, 0)
+          : Offset(b, b);
+  canvas.drawImage(
+      img, at, Paint()..colorFilter = ColorFilter.matrix(looks[look]!));
+  if (frame == 3) {
+    final hole = Paint()..color = Colors.white;
+    for (var y = b / 2; y + b < size.height; y += 2 * b) {
+      canvas.drawRect(Rect.fromLTWH(b / 2, y, b, b), hole);
+      canvas.drawRect(Rect.fromLTWH(size.width - 1.5 * b, y, b, b), hole);
+    }
+  }
+}
+
 class Editor extends StatefulWidget {
   const Editor(this.path, {super.key});
   final String path;
@@ -226,23 +256,37 @@ class Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<Editor> {
+  ui.Image? img;
   String look = 'Original';
+  int frame = 0;
   bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    final bytes = await File(widget.path).readAsBytes();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final decoded = (await codec.getNextFrame()).image;
+    if (mounted) setState(() => img = decoded);
+  }
 
   Future<void> save() async {
     setState(() => saving = true);
     final bar = ScaffoldMessenger.of(context);
     try {
-      if (look == 'Original') {
+      if (look == 'Original' && frame == 0) {
         await Gal.putImage(widget.path);
       } else {
-        final bytes = await File(widget.path).readAsBytes();
-        final codec = await ui.instantiateImageCodec(bytes);
-        final img = (await codec.getNextFrame()).image;
+        final size = framedSize(img!, frame);
         final rec = ui.PictureRecorder();
-        Canvas(rec).drawImage(img, Offset.zero,
-            Paint()..colorFilter = ColorFilter.matrix(looks[look]!));
-        final out = await rec.endRecording().toImage(img.width, img.height);
+        drawShot(Canvas(rec), img!, look, frame);
+        final out = await rec
+            .endRecording()
+            .toImage(size.width.round(), size.height.round());
         final data = await out.toByteData(format: ui.ImageByteFormat.png);
         await Gal.putImageBytes(data!.buffer.asUint8List());
       }
@@ -254,6 +298,11 @@ class _EditorState extends State<Editor> {
     }
   }
 
+  Widget chip(String label, bool on, VoidCallback pick) => ChoiceChip(
+      label: Text(label),
+      selected: on,
+      onSelected: (_) => setState(pick));
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -261,16 +310,21 @@ class _EditorState extends State<Editor> {
       body: SafeArea(
         child: Column(children: [
           Expanded(
-              child: ColorFiltered(
-                  colorFilter: ColorFilter.matrix(looks[look]!),
-                  child: Image.file(File(widget.path)))),
+              child: img == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Center(
+                      child: FittedBox(
+                          child: CustomPaint(
+                              size: framedSize(img!, frame),
+                              painter: Shot(img!, look, frame))))),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
             for (final name in looks.keys)
-              ChoiceChip(
-                  label: Text(name),
-                  selected: look == name,
-                  onSelected: (_) => setState(() => look = name)),
+              chip(name, look == name, () => look = name),
+          ]),
+          Wrap(spacing: 8, children: [
+            for (var i = 0; i < frames.length; i++)
+              chip(frames[i], frame == i, () => frame = i),
           ]),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -278,7 +332,7 @@ class _EditorState extends State<Editor> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Retake')),
             FilledButton(
-                onPressed: saving ? null : save,
+                onPressed: saving || img == null ? null : save,
                 child: Text(saving ? 'Saving...' : 'Save')),
           ]),
           const SizedBox(height: 16),
@@ -286,6 +340,19 @@ class _EditorState extends State<Editor> {
       ),
     );
   }
+}
+
+class Shot extends CustomPainter {
+  Shot(this.img, this.look, this.frame);
+  final ui.Image img;
+  final String look;
+  final int frame;
+
+  @override
+  void paint(Canvas canvas, Size size) => drawShot(canvas, img, look, frame);
+
+  @override
+  bool shouldRepaint(Shot old) => old.look != look || old.frame != frame;
 }
 
 class Guide extends CustomPainter {
