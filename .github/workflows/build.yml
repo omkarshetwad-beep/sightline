@@ -14,7 +14,7 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name sightline app
       - run: |
-          cp main.dart app/lib/main.dart
+          cp main*.dart app/lib/main.dart
           rm -rf app/test
           cd app
           mkdir -p android/app/src/main/res/drawable
